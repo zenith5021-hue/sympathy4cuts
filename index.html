@@ -144,6 +144,7 @@
       <button class="btn btn-ghost" onclick="goTo('screen-help')">❓ 사용 방법</button>
     </div>
     <p class="hint">가로 2×2 그리드 프레임 · 총 4컷 연속 촬영<br>카메라 권한을 허용해주세요 · 손동작을 자동으로 인식해요</p>
+    <p style="text-align:center; font-size:11px; color:#c9c4d4; margin-top:18px;">버전: v6 · 아이패드 저장 다운로드시도 제거</p>
   </div>
 
   <!-- HELP -->
@@ -219,8 +220,11 @@
     <div id="resultCanvasWrap"><canvas id="finalCanvas" width="800" height="800"></canvas></div>
     <div class="result-actions">
       <button class="btn btn-secondary" onclick="retakeFromResult()">다시 찍기</button>
-      <button class="btn btn-primary" id="downloadBtn">⬇️ 저장하기</button>
+      <button class="btn btn-primary" id="downloadBtn" disabled>⏳ 사진 준비 중...</button>
     </div>
+    <p style="text-align:center; font-size:12.5px; color:#9a94a8; margin-top:10px; line-height:1.5;">
+      아이패드/아이폰에서는 새 탭에 사진이 열려요 — 사진을 <b>길게 눌러 "이미지 저장"</b>을 선택해주세요.
+    </p>
   </div>
 
 </div>
@@ -465,6 +469,11 @@ function capturePhoto(){
 }
 
 function buildFinalImage(){
+  const downloadBtn = document.getElementById('downloadBtn');
+  downloadBtn.disabled = true;
+  downloadBtn.textContent = '⏳ 사진 준비 중...';
+  downloadBtn.onclick = null;
+
   const canvas = document.getElementById('finalCanvas');
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
@@ -528,11 +537,50 @@ function buildFinalImage(){
   }
 
   function finalizeDownload(canvas){
-    document.getElementById('downloadBtn').onclick = ()=>{
-      const a = document.createElement('a');
-      a.download = 'gonggam-necut-' + Date.now() + '.png';
-      a.href = canvas.toDataURL('image/png');
-      a.click();
+    const btn = document.getElementById('downloadBtn');
+    btn.disabled = false;
+    btn.textContent = '⬇️ 저장하기';
+    btn.onclick = ()=>{
+      // 팝업 차단을 피하려면 새 탭은 클릭과 동시에(비동기 작업 전에) 열어야 함
+      const win = window.open('', '_blank');
+
+      let dataUrl;
+      try{
+        dataUrl = canvas.toDataURL('image/png');
+      }catch(e){
+        if(win) win.close();
+        alert('이미지를 만드는 중 문제가 생겼어요. 다시 찍기를 눌러 다시 시도해주세요.');
+        return;
+      }
+
+      try{
+        const a = document.createElement('a');
+        a.download = 'gonggam-necut-' + Date.now() + '.png';
+        a.href = dataUrl;
+        document.body.appendChild(a);
+        // 아이패드/아이폰에서는 이 시도가 오히려 다운로드 대화상자를 띄우고 멈춰버리는
+        // 문제가 있어 데스크톱/안드로이드에서만 자동 다운로드를 시도함
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+                      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if(!isIOS){ a.click(); }
+        a.remove();
+      }catch(e){ /* 자동 다운로드 실패해도 아래 새 탭으로 저장 가능 */ }
+
+      if(win){
+        win.document.open();
+        win.document.write(
+          '<!DOCTYPE html><html><head><meta charset="UTF-8">' +
+          '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
+          '<title>공감 네컷 저장</title></head>' +
+          '<body style="margin:0;background:#111;font-family:sans-serif;color:#fff;text-align:center;padding:16px 0;">' +
+          '<p style="margin:0 0 14px;">사진을 <b>길게 눌러서 "이미지 저장"</b>을 선택해주세요.</p>' +
+          '<img src="' + dataUrl + '" style="max-width:94vw;border-radius:12px;display:inline-block;">' +
+          '</body></html>'
+        );
+        win.document.close();
+      } else {
+        alert('새 탭이 차단되었어요. 저장이 안 되면 브라우저의 팝업 차단을 해제한 뒤 다시 눌러주세요.');
+      }
     };
   }
 
